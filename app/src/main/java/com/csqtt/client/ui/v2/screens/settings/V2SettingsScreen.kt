@@ -236,7 +236,7 @@ fun V2SettingsScreen(
     val effectiveVkAuthMode = if (
         participantMode && shouldForceLinkedHashesToCalls(
             hasLinkedHashes = linkHashes.isNotEmpty(),
-            hasVkToken = savedVkAccessToken?.isNotBlank() == true,
+            hasVkToken = linkTokenActive || savedVkAccessToken?.isNotBlank() == true,
             requestedAuthMode = vkAuthMode,
         )
     ) {
@@ -258,7 +258,7 @@ fun V2SettingsScreen(
     val workModeOptions = if (
         participantMode && shouldForceLinkedHashesToCalls(
             hasLinkedHashes = linkHashes.isNotEmpty(),
-            hasVkToken = savedVkAccessToken?.isNotBlank() == true,
+            hasVkToken = linkTokenActive || savedVkAccessToken?.isNotBlank() == true,
             requestedAuthMode = CsqttConstants.VkAuth.MODE_AUTO_JS,
         )
     ) {
@@ -350,7 +350,7 @@ fun V2SettingsScreen(
         when {
             shouldForceLinkedHashesToCalls(
                 hasLinkedHashes = linkHashes.isNotEmpty(),
-                hasVkToken = savedVkAccessToken?.isNotBlank() == true,
+                hasVkToken = linkTokenActive || savedVkAccessToken?.isNotBlank() == true,
                 requestedAuthMode = vkAuthMode,
             ) ->
                 applyWorkMode(CsqttConstants.VkAuth.MODE_CALLS)
