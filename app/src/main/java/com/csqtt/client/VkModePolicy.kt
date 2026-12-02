@@ -56,6 +56,15 @@ internal fun vkAuthModeForHashMode(requestedHashMode: String, currentAuthMode: S
         }
     }
 
+internal fun shouldForceLinkedHashesToCalls(
+    hasLinkedHashes: Boolean,
+    hasVkToken: Boolean,
+    requestedAuthMode: String,
+): Boolean =
+    hasLinkedHashes &&
+        !hasVkToken &&
+        requestedAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS
+
 internal fun shouldReplaceUnavailableVkHash(hashMode: String): Boolean =
     hashMode != CsqttConstants.VkAutoHash.MODE_MANUAL
 
