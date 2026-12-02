@@ -346,7 +346,7 @@ fun V2SettingsScreen(
     }
 
     LaunchedEffect(initialized, participantMode, linkHashes, linkTokenActive, vkAuthMode, savedHashMode, savedVkAccessToken) {
-        if (!initialized || !participantMode) return@LaunchedEffect
+        if (!initialized || !participantMode || savedVkAccessToken == null) return@LaunchedEffect
         when {
             shouldForceLinkedHashesToCalls(
                 hasLinkedHashes = linkHashes.isNotEmpty(),
