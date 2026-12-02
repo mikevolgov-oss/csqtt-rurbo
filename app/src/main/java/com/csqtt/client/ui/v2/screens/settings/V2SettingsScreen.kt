@@ -64,6 +64,7 @@ import com.csqtt.client.VkHashValidationCodec
 import com.csqtt.client.VkHashValidator
 import com.csqtt.client.showRaisedToast
 import com.csqtt.client.shouldConfirmAutoJsMode
+import com.csqtt.client.shouldForceLinkedHashesToCalls
 import com.csqtt.client.shouldConfirmTcpTransport
 import com.csqtt.client.vkAuthModeForHashMode
 import com.csqtt.client.ui.v2.dialogs.V2TurnSubnetsDialog
