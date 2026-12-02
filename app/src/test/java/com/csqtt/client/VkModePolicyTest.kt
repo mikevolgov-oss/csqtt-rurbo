@@ -112,4 +112,31 @@ class VkModePolicyTest {
             ),
         )
     }
+    @Test
+    fun linkedHashesOnlyBlockAutoVkWhenNoAccountTokenIsAvailable() {
+        assertEquals(
+            true,
+            shouldForceLinkedHashesToCalls(
+                hasLinkedHashes = true,
+                hasVkToken = false,
+                requestedAuthMode = CsqttConstants.VkAuth.MODE_AUTO_JS,
+            ),
+        )
+        assertEquals(
+            false,
+            shouldForceLinkedHashesToCalls(
+                hasLinkedHashes = true,
+                hasVkToken = true,
+                requestedAuthMode = CsqttConstants.VkAuth.MODE_AUTO_JS,
+            ),
+        )
+        assertEquals(
+            false,
+            shouldForceLinkedHashesToCalls(
+                hasLinkedHashes = false,
+                hasVkToken = false,
+                requestedAuthMode = CsqttConstants.VkAuth.MODE_AUTO_JS,
+            ),
+        )
+    }
 }

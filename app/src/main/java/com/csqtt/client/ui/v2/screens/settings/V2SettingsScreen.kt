@@ -64,6 +64,7 @@ import com.csqtt.client.VkHashValidationCodec
 import com.csqtt.client.VkHashValidator
 import com.csqtt.client.showRaisedToast
 import com.csqtt.client.shouldConfirmAutoJsMode
+import com.csqtt.client.shouldForceLinkedHashesToCalls
 import com.csqtt.client.shouldConfirmTcpTransport
 import com.csqtt.client.vkAuthModeForHashMode
 import com.csqtt.client.ui.v2.dialogs.V2TurnSubnetsDialog
@@ -233,7 +234,11 @@ fun V2SettingsScreen(
         savedHashMode
     }
     val effectiveVkAuthMode = if (
-        participantMode && linkHashes.isNotEmpty() && vkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS
+        participantMode && shouldForceLinkedHashesToCalls(
+            hasLinkedHashes = linkHashes.isNotEmpty(),
+            hasVkToken = linkTokenActive || savedVkAccessToken?.isNotBlank() == true,
+            requestedAuthMode = vkAuthMode,
+        )
     ) {
         CsqttConstants.VkAuth.MODE_CALLS
     } else {
@@ -250,7 +255,13 @@ fun V2SettingsScreen(
     } else {
         listOf("Ручной", "Авто API", "Авто ВК")
     }
-    val workModeOptions = if (participantMode && linkHashes.isNotEmpty()) {
+    val workModeOptions = if (
+        participantMode && shouldForceLinkedHashesToCalls(
+            hasLinkedHashes = linkHashes.isNotEmpty(),
+            hasVkToken = linkTokenActive || savedVkAccessToken?.isNotBlank() == true,
+            requestedAuthMode = CsqttConstants.VkAuth.MODE_AUTO_JS,
+        )
+    ) {
         listOf("Капча", "Авто")
     } else {
         listOf("Капча", "Авто", "Авто ВК")
@@ -334,10 +345,14 @@ fun V2SettingsScreen(
         }
     }
 
-    LaunchedEffect(initialized, participantMode, linkHashes, linkTokenActive, vkAuthMode, savedHashMode) {
-        if (!initialized || !participantMode) return@LaunchedEffect
+    LaunchedEffect(initialized, participantMode, linkHashes, linkTokenActive, vkAuthMode, savedHashMode, savedVkAccessToken) {
+        if (!initialized || !participantMode || savedVkAccessToken == null) return@LaunchedEffect
         when {
-            linkHashes.isNotEmpty() && vkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS ->
+            shouldForceLinkedHashesToCalls(
+                hasLinkedHashes = linkHashes.isNotEmpty(),
+                hasVkToken = linkTokenActive || savedVkAccessToken?.isNotBlank() == true,
+                requestedAuthMode = vkAuthMode,
+            ) ->
                 applyWorkMode(CsqttConstants.VkAuth.MODE_CALLS)
             linkTokenActive && savedHashMode == CsqttConstants.VkAutoHash.MODE_MANUAL ->
                 applyHashMode(CsqttConstants.VkAutoHash.MODE_AUTO_API)
@@ -439,7 +454,9 @@ fun V2SettingsScreen(
                 )
             }
             // Режим хешей + под-действие (соединять только для ручных хешей)
-            if (hashSettingsLoaded && (!participantMode || linkHashes.isEmpty())) {
+            if (hashSettingsLoaded && (
+                !participantMode || linkHashes.isEmpty() || savedVkAccessToken?.isNotBlank() == true
+            )) {
                 val showHashSubAction = !participantMode || !linkTokenActive
                 val joinWithManualHashes = !autoHashMode && showHashSubAction
 

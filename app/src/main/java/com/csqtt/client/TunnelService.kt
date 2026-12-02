@@ -202,8 +202,13 @@ class TunnelService : Service() {
                             .orEmpty()
                             .takeIf { intent.getBooleanExtra("vk_token_from_link", false) && it.isNotBlank() }
                         val configuredHashMode = store.vkHashMode.first()
+                        val hasUsableVkToken = linkAccessToken != null || store.vkAccessToken.first().isNotBlank()
                         val vkAuthMode = when {
-                            hashesFromLink && requestedVkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS -> CsqttConstants.VkAuth.MODE_CALLS
+                            shouldForceLinkedHashesToCalls(
+                                hasLinkedHashes = hashesFromLink,
+                                hasVkToken = hasUsableVkToken,
+                                requestedAuthMode = requestedVkAuthMode,
+                            ) -> CsqttConstants.VkAuth.MODE_CALLS
                             linkAccessToken != null -> {
                                 if (configuredHashMode == CsqttConstants.VkAutoHash.MODE_AUTO_JS) {
                                     CsqttConstants.VkAuth.MODE_AUTO_JS
@@ -220,7 +225,11 @@ class TunnelService : Service() {
                         TunnelManager.isLoggingEnabled = store.loggingEnabled.first()
                         if (accountAutoJs) {
                             store.saveVkAuthMode(CsqttConstants.VkAuth.MODE_AUTO_JS)
-                        } else if (hashesFromLink && requestedVkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS) {
+                        } else if (shouldForceLinkedHashesToCalls(
+                                hasLinkedHashes = hashesFromLink,
+                                hasVkToken = hasUsableVkToken,
+                                requestedAuthMode = requestedVkAuthMode,
+                            )) {
                             store.saveVkAuthMode(CsqttConstants.VkAuth.MODE_CALLS)
                         }
                         if (!awaitVkNetwork()) {
@@ -450,8 +459,13 @@ class TunnelService : Service() {
                 val requestedVkAuthMode = sanitizeVkAuthMode(store.vkAuthMode.first())
                 TunnelManager.isLoggingEnabled = store.loggingEnabled.first()
                 val configuredHashMode = store.vkHashMode.first()
+                val hasUsableVkToken = source.tokenFromLink || store.vkAccessToken.first().isNotBlank()
                 val vkAuthMode = when {
-                    source.hashesFromLink && requestedVkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS -> CsqttConstants.VkAuth.MODE_CALLS
+                    shouldForceLinkedHashesToCalls(
+                        hasLinkedHashes = source.hashesFromLink,
+                        hasVkToken = hasUsableVkToken,
+                        requestedAuthMode = requestedVkAuthMode,
+                    ) -> CsqttConstants.VkAuth.MODE_CALLS
                     source.tokenFromLink -> {
                         if (configuredHashMode == CsqttConstants.VkAutoHash.MODE_AUTO_JS) {
                             CsqttConstants.VkAuth.MODE_AUTO_JS
