@@ -205,17 +205,17 @@ class MainActivity : ComponentActivity() {
                     // A csqtt:// link, the classic way: confirm, then it replaces the current configuration. It stays
                     // pending until the user chooses, so the dialog survives a rotation instead of losing the link.
                     pendingDeepLink?.let { raw ->
-                        val link = remember(raw) { parseCsqttLink(raw) } ?: return@let
+                        val link = remember(raw) { parseCsqttLink(raw.replaceFirst(Regex("^rovs://", RegexOption.IGNORE_CASE), "csqtt://")) } ?: return@let
                         AlertDialog(
                             onDismissRequest = { pendingDeepLink = null },
-                            title = { Text("Импорт конфигурации CSQTT") },
+                            title = { Text("Импорт конфигурации RoVS") },
                             text = { Text("Хост: ${link.host}\nPeer: ${link.port}\n\nЗаменить текущую конфигурацию?") },
                             confirmButton = {
                                 TextButton(onClick = {
                                     pendingDeepLink = null
                                     scope.launch {
                                         settingsStore.saveCsqttParticipantLink(raw)
-                                        authContext.showRaisedToast("Конфигурация CSQTT успешно подключена", Toast.LENGTH_SHORT)
+                                        authContext.showRaisedToast("Конфигурация RoVS импортирована", Toast.LENGTH_SHORT)
                                     }
                                 }) { Text("Импортировать") }
                             },
@@ -291,9 +291,10 @@ class MainActivity : ComponentActivity() {
     private fun importCsqttLink(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
         val raw = intent.dataString ?: return
-        val link = parseCsqttLink(raw)
+        val isRovs = raw.startsWith("rovs://", ignoreCase = true)
+        val link = if (isRovs) parseCsqttLink(raw.replaceFirst(Regex("^rovs://", RegexOption.IGNORE_CASE), "csqtt://")) else null
         if (link == null) {
-            showRaisedToast("Неверная ссылка CSQTT", Toast.LENGTH_SHORT)
+            showRaisedToast("Неверная ссылка RoVS", Toast.LENGTH_SHORT)
             return
         }
         pendingDeepLink = raw
