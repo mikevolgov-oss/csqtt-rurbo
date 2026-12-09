@@ -97,6 +97,7 @@ data class ParsedRovsLink(
 fun parseRovsLink(raw: String): ParsedRovsLink? {
     if (!raw.trim().startsWith("rovs://", ignoreCase = true)) return null
     val uri = runCatching { java.net.URI(raw.trim()) }.getOrNull() ?: return null
+    if (uri.host != "connect" || uri.rawUserInfo != null || uri.port != -1 || uri.rawPath.orEmpty().isNotEmpty()) return null
     val query = uri.rawQuery?.replace("&amp;", "&") ?: return null
     val values = linkedMapOf<String, String>()
     val parts = query.split('&').filter { it.isNotBlank() }
@@ -108,7 +109,9 @@ fun parseRovsLink(raw: String): ParsedRovsLink? {
         if (values.put(key, value) != null) return null
     }
     if (values["v"] != "2" || values["host"].isNullOrBlank() || values["peer"].isNullOrBlank()) return null
-    val provider = values["provider"]?.takeIf { it == "vk_calls" || it == "vk_workspace" } ?: "vk_calls"
+    val provider = if (values.containsKey("provider")) {
+        values["provider"]?.takeIf { it == "vk_calls" || it == "vk_workspace" } ?: return null
+    } else "vk_calls"
     val parserQuery = if (provider == "vk_workspace") {
         parts.filterNot { part ->
             val separator = part.indexOf('=')
