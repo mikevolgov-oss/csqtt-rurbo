@@ -413,7 +413,7 @@ object TunnelManager {
                     if (!vpnReady.value && currentConfig != null && currentConfig.startsWith("TUNCONF:") &&
                         SystemClock.elapsedRealtime() - lastVpnStartAttemptMs >= VPN_START_RETRY_MS
                     ) {
-                        ensureVpnStarted(currentConfig, identity, reason = "stats_no_vpn")
+                        activeScope.launch { ensureVpnStarted(currentConfig, identity, reason = "stats_no_vpn") }
                     }
                 }
                 val totalMB = (event.bytesUp + event.bytesDown) / (1024.0 * 1024.0)
@@ -516,12 +516,14 @@ object TunnelManager {
                         LogLevel.OK,
                     )
                     config.value?.let { conf ->
-                        ensureVpnStarted(
-                            conf,
-                            identity,
-                            forceRebuild = escalate,
-                            reason = if (escalate) "tun_lost_rebuild" else "tun_lost_reuse",
-                        )
+                        activeScope.launch {
+                            ensureVpnStarted(
+                                conf,
+                                identity,
+                                forceRebuild = escalate,
+                                reason = if (escalate) "tun_lost_rebuild" else "tun_lost_reuse",
+                            )
+                        }
                     }
                 }
             }
