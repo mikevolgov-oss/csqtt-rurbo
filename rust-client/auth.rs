@@ -613,6 +613,9 @@ fn classify_vk_hash_error(response: &Value) -> Result<Option<VkHashCheck>> {
     };
     let code = error_code(error.get("error_code"));
     let message = vk_error_message(error).to_owned();
+    if is_anonymous_calls_disabled(code, &message) {
+        return Ok(Some(VkHashCheck::Unavailable { message }));
+    }
     if is_fatal_call_error(code, &message) {
         return Ok(Some(VkHashCheck::Invalid { code, message }));
     }
@@ -895,6 +898,10 @@ fn check_fatal_call(response: &Value) -> Result<()> {
     Ok(())
 }
 
+fn is_anonymous_calls_disabled(code: i64, message: &str) -> bool {
+    code == 960 || message.trim().to_ascii_lowercase().contains("anonymous calls are disabled")
+}
+
 fn is_fatal_call_code(code: i64) -> bool {
     code == 951 || code == 954 || (9000..=9999).contains(&code)
 }
@@ -902,6 +909,7 @@ fn is_fatal_call_code(code: i64) -> bool {
 fn is_fatal_call_error(code: i64, message: &str) -> bool {
     let normalized = message.trim().to_ascii_lowercase();
     is_fatal_call_code(code)
+        || is_anonymous_calls_disabled(code, message)
         || normalized.contains("call not found")
         || normalized.contains("invalid call join link")
 }
@@ -1190,6 +1198,25 @@ mod tests {
                 message: "Requested call not found for this link".to_owned()
             })
         );
+    }
+
+    #[test]
+    fn anonymous_calls_disabled_is_unavailable_not_a_dead_hash() {
+        let response = serde_json::json!({
+            "error": {
+                "error_code": 960,
+                "error_msg": "Call requires auth: anonymous calls are disabled"
+            }
+        });
+        assert_eq!(
+            classify_vk_hash_error(&response).unwrap(),
+            Some(VkHashCheck::Unavailable {
+                message: "Call requires auth: anonymous calls are disabled".to_owned()
+            })
+        );
+        let error = check_vk_error(&response).unwrap_err();
+        let unavailable = error.downcast_ref::<CallUnavailable>().unwrap();
+        assert_eq!(unavailable.code, 960);
     }
 
     #[test]
