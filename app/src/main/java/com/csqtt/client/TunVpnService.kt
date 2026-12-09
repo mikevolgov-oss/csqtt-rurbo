@@ -31,6 +31,7 @@ class TunVpnService : VpnService() {
     private var activeClientIp: String? = null
     @Volatile
     private var activeDns: String? = null
+    @Volatile private var activeMtu: Int = CsqttConstants.Vpn.DEFAULT_MTU
     @Volatile
     private var recoveryAttempts = 0
     @Volatile
@@ -111,7 +112,7 @@ class TunVpnService : VpnService() {
                 val dns = activeDns
                 if (ip != null && dns != null) {
                     serviceScope.launch {
-                        startVpn(ip, dns, forceRebuild = false, reason = "android_restart")
+                        startVpn(ip, dns, forceRebuild = false, reason = "android_restart", mtu = activeMtu)
                     }
                 } else {
                     TunnelManager.reloadVpn()
@@ -140,7 +141,7 @@ class TunVpnService : VpnService() {
                 val clientIp = intent.getStringExtra("client_ip") ?: activeClientIp ?: return START_NOT_STICKY
                 val dns = intent.getStringExtra("dns") ?: activeDns ?: return START_NOT_STICKY
                 val reason = intent.getStringExtra("reason") ?: "routing_reload"
-                val mtu = intent.getIntExtra("mtu", CsqttConstants.Vpn.DEFAULT_MTU)
+                val mtu = intent.getIntExtra("mtu", activeMtu)
                 serviceScope.launch {
                     startVpn(clientIp, dns, forceRebuild = true, isRoutingReload = true, reason = reason, mtu = mtu)
                 }
@@ -166,6 +167,7 @@ class TunVpnService : VpnService() {
         reason: String = "unknown",
         mtu: Int = CsqttConstants.Vpn.DEFAULT_MTU,
     ) {
+        activeMtu = mtu.coerceIn(576, 1500)
         vpnMutex.withLock {
         try {
             val serverRule = TunnelManager.activeServerRoutingRule.value
