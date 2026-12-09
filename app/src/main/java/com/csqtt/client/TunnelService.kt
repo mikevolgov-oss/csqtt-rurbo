@@ -459,7 +459,8 @@ class TunnelService : Service() {
                     return@launch
                 }
                 if (!isCurrentStart(requestGeneration)) return@launch
-                val restoredHashes = when {
+                val rovsWorkspace = source.isRovs && source.provider == "vk_workspace"
+                val restoredHashes = if (rovsWorkspace) ResolvedVkHashes("", false) else when {
                     source.hashesFromLink && !source.tokenFromLink && !accountAutoJs -> ResolvedVkHashes(source.hashes, false)
                     else -> resolveAutoHashes(
                         store,
@@ -488,6 +489,8 @@ class TunnelService : Service() {
                     port = 0,
                     sni = store.sni.first(),
                     connectionPassword = source.password,
+                    isRovs = source.isRovs,
+                    vkProvider = source.provider,
                     obfsMode = store.obfsMode.first(),
                     turnTransport = store.turnTransport.first(),
                     goobyEnabled = store.goobyEnabled.first(),
