@@ -81,7 +81,7 @@ import com.csqtt.client.ui.legacy.design.CsqttMotion
 import com.csqtt.client.ui.legacy.design.CsqttShapes
 import com.csqtt.client.ui.legacy.dialogs.VkAuthDialog
 import com.csqtt.client.ui.v2.dialogs.V2VkAuthDialog
-import com.csqtt.client.ui.legacy.utils.parseCsqttLink
+import com.csqtt.client.ui.legacy.utils.parseRovsLink
 import com.csqtt.client.ui.v2.navigation.CsqttV2Root
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -205,7 +205,7 @@ class MainActivity : ComponentActivity() {
                     // A csqtt:// link, the classic way: confirm, then it replaces the current configuration. It stays
                     // pending until the user chooses, so the dialog survives a rotation instead of losing the link.
                     pendingDeepLink?.let { raw ->
-                        val link = remember(raw) { parseCsqttLink(raw.replaceFirst(Regex("^rovs://", RegexOption.IGNORE_CASE), "csqtt://")) } ?: return@let
+                        val link = remember(raw) { parseRovsLink(raw)?.connection } ?: return@let
                         AlertDialog(
                             onDismissRequest = { pendingDeepLink = null },
                             title = { Text("Импорт конфигурации RoVS") },
