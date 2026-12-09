@@ -88,6 +88,39 @@ fun encryptCsqttPayload(plaintext: String): String {
     }.getOrElse { "" }
 }
 
+data class ParsedRovsLink(
+    val connection: CsqttLink,
+    val provider: String,
+)
+
+/** Parse the public RoVS v2 URI. Workspace links deliberately ignore hashes. */
+fun parseRovsLink(raw: String): ParsedRovsLink? {
+    if (!raw.trim().startsWith("rovs://", ignoreCase = true)) return null
+    val uri = runCatching { java.net.URI(raw.trim()) }.getOrNull() ?: return null
+    val query = uri.rawQuery?.replace("&amp;", "&") ?: return null
+    val values = linkedMapOf<String, String>()
+    val parts = query.split('&').filter { it.isNotBlank() }
+    for (part in parts) {
+        val separator = part.indexOf('=')
+        if (separator <= 0) continue
+        val key = decodeQueryComponent(part.substring(0, separator)) ?: return null
+        val value = decodeQueryComponent(part.substring(separator + 1)) ?: return null
+        if (values.put(key, value) != null) return null
+    }
+    if (values["v"] != "2" || values["host"].isNullOrBlank() || values["peer"].isNullOrBlank()) return null
+    val provider = values["provider"]?.takeIf { it == "vk_calls" || it == "vk_workspace" } ?: "vk_calls"
+    val parserQuery = if (provider == "vk_workspace") {
+        parts.filterNot { part ->
+            val separator = part.indexOf('=')
+            separator > 0 && decodeQueryComponent(part.substring(0, separator)) == "hashes"
+        }.joinToString("&")
+    } else {
+        query
+    }
+    val connection = parseCsqttLink("csqtt://connect?$parserQuery") ?: return null
+    return ParsedRovsLink(connection, provider)
+}
+
 fun parseCsqttLink(raw: String): CsqttLink? {
     val trimmed = raw.trim()
     if (!trimmed.startsWith("csqtt://", ignoreCase = true)) return null
