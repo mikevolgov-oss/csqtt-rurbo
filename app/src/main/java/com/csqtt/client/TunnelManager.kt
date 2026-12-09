@@ -1112,11 +1112,14 @@ object TunnelManager {
         val cmd = mutableListOf(
             binaryPath,
             "-peer", params.peer,
-            *if (params.isRovs) arrayOf("-provider", params.vkProvider) else emptyArray(),
             "-n", totalWorkers.toString(),
             "-listen", "${CsqttConstants.Network.LOCAL_LISTEN_HOST}:${params.port}",
             "-tun-uds", "csqtt_tun_uds",
         )
+        if (params.isRovs) {
+            cmd.add("-provider")
+            cmd.add(params.vkProvider)
+        }
         if (hashList.isNotEmpty() && !rovsWorkspace) {
             cmd.add("-vk")
             cmd.add(hashList.joinToString(","))
