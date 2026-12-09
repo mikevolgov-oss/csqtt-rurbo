@@ -291,8 +291,7 @@ class MainActivity : ComponentActivity() {
     private fun importCsqttLink(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
         val raw = intent.dataString ?: return
-        val isRovs = raw.startsWith("rovs://", ignoreCase = true)
-        val link = if (isRovs) parseCsqttLink(raw.replaceFirst(Regex("^rovs://", RegexOption.IGNORE_CASE), "csqtt://")) else null
+        val link = parseRovsLink(raw)?.connection
         if (link == null) {
             showRaisedToast("Неверная ссылка RoVS", Toast.LENGTH_SHORT)
             return
