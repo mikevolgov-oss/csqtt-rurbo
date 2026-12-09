@@ -34,6 +34,20 @@ jobs:
           cargo install cargo-ndk --locked
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
           bash rust-client/build_android_wsl.sh arm64-v8a armeabi-v7a x86_64
+      - name: Add pinned RoVS native cores
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="2026.12.09.06.50"
+          base="https://github.com/Endlad2/RoVS/releases/download/$release"
+          mkdir -p app/src/main/jniLibs/{arm64-v8a,armeabi-v7a,x86_64}
+          curl -fL --retry 3 "$base/libclient-android-arm64-v8a.so" -o app/src/main/jniLibs/arm64-v8a/librovs.so
+          curl -fL --retry 3 "$base/libclient-android-armeabi-v7a.so" -o app/src/main/jniLibs/armeabi-v7a/librovs.so
+          curl -fL --retry 3 "$base/libclient-android-x86_64.so" -o app/src/main/jniLibs/x86_64/librovs.so
+          echo "bc820183910d4417745e60210fe4a74c0284b158f95d237db4e16dab506cd839  app/src/main/jniLibs/arm64-v8a/librovs.so" | sha256sum -c -
+          echo "91cffecd2f33d2bfb6b3a4aa0d57fae3abd26ce426461a258ebca7a8a3cef5a8  app/src/main/jniLibs/armeabi-v7a/librovs.so" | sha256sum -c -
+          echo "a4b9df601e5cac180038c11b7a32aab48e51505edc8a52e78b31fc56a0d20a18  app/src/main/jniLibs/x86_64/librovs.so" | sha256sum -c -
+          chmod 755 app/src/main/jniLibs/*/librovs.so
       - name: Test and build compact APKs
         run: >-
           bash gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
