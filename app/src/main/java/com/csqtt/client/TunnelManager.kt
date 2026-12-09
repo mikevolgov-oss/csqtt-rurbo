@@ -1081,7 +1081,9 @@ object TunnelManager {
         val rovsWorkspace = params.isRovs && params.vkProvider == "vk_workspace"
         val jsHashMode = params.vkHashMode == CsqttConstants.VkAutoHash.MODE_AUTO_JS
         val jsAuthMode = params.vkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS
-        val effectiveAuthMode = if (jsAuthMode && !jsHashMode) {
+        val effectiveAuthMode = if (rovsWorkspace) {
+            CsqttConstants.VkAuth.MODE_CALLS
+        } else if (jsAuthMode && !jsHashMode) {
             CsqttConstants.VkAuth.MODE_CALLS
         } else {
             params.vkAuthMode
@@ -1204,7 +1206,7 @@ object TunnelManager {
         pb.redirectErrorStream(true)
         pb.environment()["LD_LIBRARY_PATH"] = context.applicationInfo.nativeLibraryDir
         pb.environment()["TMPDIR"] = context.cacheDir.absolutePath
-        pb.environment()[CsqttConstants.Tunnel.PROCESS_ENV_EVENTS] = "1"
+        pb.environment()[if (params.isRovs) "ROVS_EVENTS" else CsqttConstants.Tunnel.PROCESS_ENV_EVENTS] = "1"
         pb.environment()["RAYON_NUM_THREADS"] = "2"
         pb.environment()["CSQTT_TRAFFIC_DIAGNOSTICS"] = if (isLoggingEnabled) "1" else "0"
         if (params.connectionPassword.isNotEmpty()) {
