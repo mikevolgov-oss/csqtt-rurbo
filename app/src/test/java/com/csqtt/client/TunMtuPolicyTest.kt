@@ -15,8 +15,8 @@ class TunMtuPolicyTest {
     }
 
     @Test
-    fun otherProfilesKeepDefaultMtu() {
-        assertEquals(1500, TunMtuPolicy.resolve("VK Workspace"))
+    fun otherProfilesUseLaLuneDefaultMtu() {
+        assertEquals(1300, TunMtuPolicy.resolve("VK Workspace"))
     }
 
     @Test
