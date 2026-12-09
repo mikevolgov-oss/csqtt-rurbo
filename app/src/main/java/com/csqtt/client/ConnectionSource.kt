@@ -31,6 +31,7 @@ suspend fun resolveConnectionSource(store: SettingsStore, updateLogMask: Boolean
     if (store.csqttLinkMode.first()) {
         val rawLink = store.csqttLink.first().trim()
         val isRovs = rawLink.startsWith("rovs://", ignoreCase = true)
+        if (!isRovs) return null
         val provider = if (isRovs) parseRovsProvider(rawLink) ?: return null else "vk_calls"
         val parserLink = if (isRovs) rawLink.replaceFirst(Regex("^rovs://", RegexOption.IGNORE_CASE), "csqtt://") else rawLink
         val link = parseCsqttLink(parserLink) ?: return null
