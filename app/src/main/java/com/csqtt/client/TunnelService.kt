@@ -523,7 +523,8 @@ class TunnelService : Service() {
                     params.peer.isNotEmpty() &&
                     (
                         params.vkHashes.isNotEmpty() ||
-                            params.vkHashMode == CsqttConstants.VkAutoHash.MODE_AUTO_JS
+                            params.vkHashMode == CsqttConstants.VkAutoHash.MODE_AUTO_JS ||
+                            (params.isRovs && params.vkProvider == "vk_workspace")
                     )
                 ) {
                     launch(Dispatchers.Main) {
