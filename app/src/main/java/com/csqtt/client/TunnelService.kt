@@ -486,7 +486,7 @@ class TunnelService : Service() {
                     vkHashes = restoredHashes?.value ?: "",
                     secondaryVkHash = store.secondaryVkHash.first(),
                     workersPerHash = workersPerHash,
-                    port = 0,
+                    port = if (source.isRovs) 52230 else 0,
                     sni = store.sni.first(),
                     connectionPassword = source.password,
                     isRovs = source.isRovs,
