@@ -663,7 +663,7 @@ object TunnelManager {
             val profileStore = SettingsStore(ctx)
             val activeProfile = profileStore.activeProfile.first()
             val profileName = profileStore.profileNames.first()[activeProfile].orEmpty()
-            val mtu = TunMtuPolicy.resolve(profileName)
+            val mtu = if (currentParams?.isRovs == true) TunMtuPolicy.ROVS_MTU else TunMtuPolicy.resolve(profileName)
             updateProcessLog(
                 identity,
                 "vpn_mtu",
@@ -1078,6 +1078,7 @@ object TunnelManager {
             .filter { it.isNotEmpty() }
             .take(CsqttConstants.Tunnel.MAX_VK_HASHES)
 
+        val rovsWorkspace = params.isRovs && params.vkProvider == "vk_workspace"
         val jsHashMode = params.vkHashMode == CsqttConstants.VkAutoHash.MODE_AUTO_JS
         val jsAuthMode = params.vkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS
         val effectiveAuthMode = if (jsAuthMode && !jsHashMode) {
@@ -1085,7 +1086,7 @@ object TunnelManager {
         } else {
             params.vkAuthMode
         }
-        if (hashList.isEmpty() && !jsHashMode) {
+        if (hashList.isEmpty() && !jsHashMode && !rovsWorkspace) {
             failStartLocked("hash_error", "Ошибка: Хеш не указан")
             return
         }
@@ -1094,13 +1095,14 @@ object TunnelManager {
             return
         }
 
-        val binaryPath = context.applicationInfo.nativeLibraryDir + "/${CsqttConstants.Tunnel.BINARY_NAME}"
+        val binaryName = if (params.isRovs) "librovs.so" else CsqttConstants.Tunnel.BINARY_NAME
+        val binaryPath = context.applicationInfo.nativeLibraryDir + "/$binaryName"
         if (!File(binaryPath).exists()) {
             failStartLocked("binary_error", "Ошибка: Бинарный файл не найден")
             return
         }
 
-        val totalWorkers = WorkerCountPolicy.normalizeForHashValues(
+        val totalWorkers = if (rovsWorkspace) params.workersPerHash.coerceIn(5, 100) else WorkerCountPolicy.normalizeForHashValues(
             params.workersPerHash,
             hashList,
             params.allowHashRedistribution || jsHashMode,
@@ -1108,11 +1110,12 @@ object TunnelManager {
         val cmd = mutableListOf(
             binaryPath,
             "-peer", params.peer,
+            *if (params.isRovs) arrayOf("-provider", params.vkProvider) else emptyArray(),
             "-n", totalWorkers.toString(),
             "-listen", "${CsqttConstants.Network.LOCAL_LISTEN_HOST}:${params.port}",
             "-tun-uds", "csqtt_tun_uds",
         )
-        if (hashList.isNotEmpty()) {
+        if (hashList.isNotEmpty() && !rovsWorkspace) {
             cmd.add("-vk")
             cmd.add(hashList.joinToString(","))
         }
@@ -1130,7 +1133,7 @@ object TunnelManager {
         cmd.add(params.obfsMode)
         cmd.add("-turn-transport")
         cmd.add(params.turnTransport)
-        cmd.addAll(GoobyPolicy.arguments(params.goobyEnabled, params.turnTransport, params.goobyStrategy))
+        if (!params.isRovs) cmd.addAll(GoobyPolicy.arguments(params.goobyEnabled, params.turnTransport, params.goobyStrategy))
         cmd.add("-srtp-mode")
         cmd.add(params.srtpMode)
         if (params.customTurnIps.isNotBlank()) {
@@ -1205,7 +1208,7 @@ object TunnelManager {
         pb.environment()["RAYON_NUM_THREADS"] = "2"
         pb.environment()["CSQTT_TRAFFIC_DIAGNOSTICS"] = if (isLoggingEnabled) "1" else "0"
         if (params.connectionPassword.isNotEmpty()) {
-            pb.environment()["CSQTT_PASSWORD"] = params.connectionPassword
+            pb.environment()[if (params.isRovs) "ROVS_PASSWORD" else "CSQTT_PASSWORD"] = params.connectionPassword
         }
 
         val ticket = lifecycleState.reserveProcess(epoch, process == null)
@@ -2171,6 +2174,8 @@ data class TunnelParams(
     val port: Int,
     val sni: String = "",
     val connectionPassword: String = "",
+    val isRovs: Boolean = false,
+    val vkProvider: String = "vk_calls",
     val protocol: String = "udp",
     val vkAuthMode: String = "vkcalls",
     val captchaMode: String = "auto",
