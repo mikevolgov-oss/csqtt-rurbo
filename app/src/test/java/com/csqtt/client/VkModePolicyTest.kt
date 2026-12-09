@@ -112,4 +112,40 @@ class VkModePolicyTest {
             ),
         )
     }
+    @Test
+    fun explicitAutoVkModeWinsOverHashesImportedFromLink() {
+        assertEquals(
+            CsqttConstants.VkAuth.MODE_AUTO_JS,
+            resolveVkAuthMode(
+                requestedAuthMode = CsqttConstants.VkAuth.MODE_AUTO_JS,
+                configuredHashMode = CsqttConstants.VkAutoHash.MODE_MANUAL,
+                hasLinkAccessToken = false,
+            ),
+        )
+    }
+
+    @Test
+    fun linkedTokenCanSelectAutoVkWhenThatHashModeIsConfigured() {
+        assertEquals(
+            CsqttConstants.VkAuth.MODE_AUTO_JS,
+            resolveVkAuthMode(
+                requestedAuthMode = CsqttConstants.VkAuth.MODE_CALLS,
+                configuredHashMode = CsqttConstants.VkAutoHash.MODE_AUTO_JS,
+                hasLinkAccessToken = true,
+            ),
+        )
+    }
+
+    @Test
+    fun ordinaryAutoModeIsPreservedWithoutAutoVkSelection() {
+        assertEquals(
+            CsqttConstants.VkAuth.MODE_CALLS,
+            resolveVkAuthMode(
+                requestedAuthMode = CsqttConstants.VkAuth.MODE_CALLS,
+                configuredHashMode = CsqttConstants.VkAutoHash.MODE_MANUAL,
+                hasLinkAccessToken = false,
+            ),
+        )
+    }
+
 }

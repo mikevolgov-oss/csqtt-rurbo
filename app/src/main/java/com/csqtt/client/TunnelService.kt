@@ -202,17 +202,11 @@ class TunnelService : Service() {
                             .orEmpty()
                             .takeIf { intent.getBooleanExtra("vk_token_from_link", false) && it.isNotBlank() }
                         val configuredHashMode = store.vkHashMode.first()
-                        val vkAuthMode = when {
-                            hashesFromLink && requestedVkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS -> CsqttConstants.VkAuth.MODE_CALLS
-                            linkAccessToken != null -> {
-                                if (configuredHashMode == CsqttConstants.VkAutoHash.MODE_AUTO_JS) {
-                                    CsqttConstants.VkAuth.MODE_AUTO_JS
-                                } else {
-                                    if (requestedVkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS) CsqttConstants.VkAuth.MODE_CALLS else requestedVkAuthMode
-                                }
-                            }
-                            else -> requestedVkAuthMode
-                        }
+                        val vkAuthMode = resolveVkAuthMode(
+                            requestedAuthMode = requestedVkAuthMode,
+                            configuredHashMode = configuredHashMode,
+                            hasLinkAccessToken = linkAccessToken != null,
+                        )
                         val accountAutoJs = vkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS
                         val extraWorkers = !accountAutoJs && store.extraWorkers.first()
                         val maxWorkers = WorkerCountPolicy.defaultMaximum(extraWorkers)
@@ -220,8 +214,6 @@ class TunnelService : Service() {
                         TunnelManager.isLoggingEnabled = store.loggingEnabled.first()
                         if (accountAutoJs) {
                             store.saveVkAuthMode(CsqttConstants.VkAuth.MODE_AUTO_JS)
-                        } else if (hashesFromLink && requestedVkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS) {
-                            store.saveVkAuthMode(CsqttConstants.VkAuth.MODE_CALLS)
                         }
                         if (!awaitVkNetwork()) {
                             TunnelManager.starting.value = false
@@ -450,17 +442,11 @@ class TunnelService : Service() {
                 val requestedVkAuthMode = sanitizeVkAuthMode(store.vkAuthMode.first())
                 TunnelManager.isLoggingEnabled = store.loggingEnabled.first()
                 val configuredHashMode = store.vkHashMode.first()
-                val vkAuthMode = when {
-                    source.hashesFromLink && requestedVkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS -> CsqttConstants.VkAuth.MODE_CALLS
-                    source.tokenFromLink -> {
-                        if (configuredHashMode == CsqttConstants.VkAutoHash.MODE_AUTO_JS) {
-                            CsqttConstants.VkAuth.MODE_AUTO_JS
-                        } else {
-                            if (requestedVkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS) CsqttConstants.VkAuth.MODE_CALLS else requestedVkAuthMode
-                        }
-                    }
-                    else -> requestedVkAuthMode
-                }
+                val vkAuthMode = resolveVkAuthMode(
+                    requestedAuthMode = requestedVkAuthMode,
+                    configuredHashMode = configuredHashMode,
+                    hasLinkAccessToken = source.tokenFromLink,
+                )
                 val accountAutoJs = vkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS
                 val workersPerHash = WorkerCountPolicy.normalize(
                     store.workersPerHash.first(),

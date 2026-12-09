@@ -615,7 +615,7 @@ object TunnelManager {
         callRecoveryPending.set(false)
     }
 
-    private fun ensureVpnStarted(
+    private suspend fun ensureVpnStarted(
         configStr: String,
         identity: ProcessIdentity,
         forceRebuild: Boolean = false,
@@ -624,7 +624,7 @@ object TunnelManager {
         ensureVpnStartedMeasured(configStr, identity, forceRebuild, reason)
     }
 
-    private fun ensureVpnStartedMeasured(
+    private suspend fun ensureVpnStartedMeasured(
         configStr: String,
         identity: ProcessIdentity,
         forceRebuild: Boolean,
@@ -660,13 +660,25 @@ object TunnelManager {
 
         activeContext()?.let { ctx ->
             lastVpnStartAttemptMs = SystemClock.elapsedRealtime()
+            val profileStore = SettingsStore(ctx)
+            val activeProfile = profileStore.activeProfile.first()
+            val profileName = profileStore.profileNames.first()[activeProfile].orEmpty()
+            val mtu = TunMtuPolicy.resolve(profileName)
+            updateProcessLog(
+                identity,
+                "vpn_mtu",
+                "[TUN] Профиль «$profileName» · MTU $mtu" + if (mtu == TunMtuPolicy.ROVS_MTU) " (RoVS)" else "",
+                15,
+                false,
+                LogLevel.NET,
+            )
             val vpnIntent = Intent(ctx, TunVpnService::class.java).apply {
                 action = "START"
                 putExtra("client_ip", clientIp)
                 putExtra("dns", dns)
                 putExtra("force_rebuild", forceRebuild)
                 putExtra("reason", reason)
-                putExtra("mtu", CsqttConstants.Vpn.DEFAULT_MTU)
+                putExtra("mtu", mtu)
             }
             try {
                 startTunVpnService(ctx, vpnIntent)
