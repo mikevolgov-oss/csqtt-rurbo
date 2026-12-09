@@ -1,6 +1,6 @@
 package com.csqtt.client
 
-import com.csqtt.client.ui.legacy.utils.parseCsqttLink
+import com.csqtt.client.ui.legacy.utils.parseRovsLink
 import com.csqtt.client.ui.legacy.utils.peerAddress
 import kotlinx.coroutines.flow.first
 
@@ -30,11 +30,10 @@ suspend fun resolveConnectionSource(store: SettingsStore, updateLogMask: Boolean
 
     if (store.csqttLinkMode.first()) {
         val rawLink = store.csqttLink.first().trim()
-        val isRovs = rawLink.startsWith("rovs://", ignoreCase = true)
-        if (!isRovs) return null
-        val provider = if (isRovs) parseRovsProvider(rawLink) ?: return null else "vk_calls"
-        val parserLink = if (isRovs) rawLink.replaceFirst(Regex("^rovs://", RegexOption.IGNORE_CASE), "csqtt://") else rawLink
-        val link = parseCsqttLink(parserLink) ?: return null
+        val parsedRovs = parseRovsLink(rawLink) ?: return null
+        val isRovs = true
+        val provider = parsedRovs.provider
+        val link = parsedRovs.connection
         if (updateLogMask) TunnelManager.ownerHashes = link.hashes
         val removed = store.linkHashesRemoved.first()
         val tokenFromLink = link.vkAccessToken.isNotEmpty()
@@ -70,18 +69,3 @@ suspend fun resolveConnectionSource(store: SettingsStore, updateLogMask: Boolean
     )
 }
 
-
-private fun parseRovsProvider(raw: String): String? {
-    val uri = runCatching { java.net.URI(raw) }.getOrNull() ?: return null
-    val values = linkedMapOf<String, String>()
-    uri.rawQuery.orEmpty().split('&').forEach { part ->
-        val split = part.split('=', limit = 2)
-        if (split.size == 2) {
-            val key = runCatching { java.net.URLDecoder.decode(split[0], "UTF-8") }.getOrNull() ?: return null
-            val value = runCatching { java.net.URLDecoder.decode(split[1], "UTF-8") }.getOrNull() ?: return null
-            if (values.put(key, value) != null) return null
-        }
-    }
-    if (values["v"] != "2" || values["host"].isNullOrBlank() || values["peer"].isNullOrBlank()) return null
-    return values["provider"]?.takeIf { it == "vk_calls" || it == "vk_workspace" } ?: "vk_calls"
-}
