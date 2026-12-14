@@ -440,7 +440,11 @@ class TunVpnService : VpnService() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (!stopRequested && !serviceDestroyed) Log.w(TAG, "RoVS TUN -> UDP stopped: ${e.message}")
+                    if (!stopRequested && !serviceDestroyed) {
+                        Log.w(TAG, "RoVS TUN -> UDP stopped: ${e.message}")
+                        socket.close()
+                        serviceScope.launch { recoverAfterFdFailure(pfd) }
+                    }
                 }
             }
             val rx = launch(Dispatchers.IO) {
@@ -460,7 +464,11 @@ class TunVpnService : VpnService() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (!stopRequested && !serviceDestroyed) Log.w(TAG, "RoVS UDP -> TUN stopped: ${e.message}")
+                    if (!stopRequested && !serviceDestroyed) {
+                        Log.w(TAG, "RoVS UDP -> TUN stopped: ${e.message}")
+                        socket.close()
+                        serviceScope.launch { recoverAfterFdFailure(pfd) }
+                    }
                 }
             }
             tx.invokeOnCompletion { socket.close() }
