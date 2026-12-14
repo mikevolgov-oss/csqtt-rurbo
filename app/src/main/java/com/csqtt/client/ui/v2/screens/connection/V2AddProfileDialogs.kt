@@ -71,6 +71,7 @@ import com.csqtt.client.normalizeSubscriptionUrl
 import com.csqtt.client.showRaisedToast
 import com.csqtt.client.ui.legacy.utils.CsqttLink
 import com.csqtt.client.ui.legacy.utils.parseCsqttLink
+import com.csqtt.client.ui.legacy.utils.parseRovsLink
 import com.csqtt.client.ui.v2.components.V2DialogContainer
 import com.csqtt.client.ui.v2.components.V2PillButton
 import com.csqtt.client.ui.v2.components.V2PillStyle
@@ -126,7 +127,7 @@ internal suspend fun SettingsStore.saveImportedLink(
     rawLink: String,
     customName: String? = null,
 ): Boolean {
-    val parsed = parseCsqttLink(rawLink) ?: return false
+    val parsed = parseRovsLink(rawLink)?.connection ?: return false
     return saveImportedConnection(
         profile = profile,
         imported = ImportedConnectionSettings(
