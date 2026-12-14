@@ -95,7 +95,7 @@ internal fun CsqttLink.endpoint(): ProfileEndpoint =
     ProfileEndpoint(normalizeEndpointHost(host), port)
 
 internal fun ProfileConnectionSnapshot.endpoint(): ProfileEndpoint? {
-    parseCsqttLink(csqttLink)?.let { return it.endpoint() }
+    (parseRovsLink(csqttLink)?.connection ?: parseCsqttLink(csqttLink))?.let { return it.endpoint() }
     val rawPeer = peer.trim()
     if (rawPeer.isEmpty()) return null
     val hostPort = Regex("^(.*):(\\d{1,5})$").matchEntire(rawPeer)
