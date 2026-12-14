@@ -83,6 +83,7 @@ import com.csqtt.client.newTunnelSessionId
 import com.csqtt.client.resolveConnectionSource
 import com.csqtt.client.showRaisedToast
 import com.csqtt.client.ui.legacy.utils.parseCsqttLink
+import com.csqtt.client.ui.legacy.utils.parseRovsLink
 import com.csqtt.client.ui.v2.components.V2Card
 import com.csqtt.client.ui.v2.components.V2CircleIconButton
 import com.csqtt.client.ui.v2.components.V2FlowerButton
@@ -439,9 +440,9 @@ fun V2ConnectionScreen(
             scope.launch {
                 val clipboard = context.getSystemService(ClipboardManager::class.java)
                 val text = clipboard?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty().trim()
-                val parsed = parseCsqttLink(text)
+                val parsed = parseRovsLink(text)?.connection
                 if (parsed == null) {
-                    context.showRaisedToast("В буфере нет ссылки csqtt://", Toast.LENGTH_SHORT)
+                    context.showRaisedToast("В буфере нет ссылки rovs://", Toast.LENGTH_SHORT)
                     return@launch
                 }
                 val duplicateSlot = settingsStore.knownProfileEndpoints()[parsed.endpoint()]
@@ -503,7 +504,7 @@ fun V2ConnectionScreen(
             onQrCodeScanned = { rawLink ->
                 showQrScanner = false
                 val text = rawLink.trim()
-                val parsed = parseCsqttLink(text)
+                val parsed = parseRovsLink(text)?.connection
                 if (parsed != null) {
                     scope.launch {
                         val duplicateSlot = settingsStore.knownProfileEndpoints()[parsed.endpoint()]
