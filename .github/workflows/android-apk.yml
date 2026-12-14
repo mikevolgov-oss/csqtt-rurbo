@@ -2,6 +2,8 @@ name: Android APK from source
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/rovs-native-link-import]
   pull_request:
     branches: [main]
 
