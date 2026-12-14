@@ -454,11 +454,9 @@ class TunVpnService : VpnService() {
                     while (true) {
                         packet.length = buffer.size
                         socket.receive(packet)
-                        var offset = 0
-                        while (offset < packet.length) {
-                            val written = Os.write(pfd.fileDescriptor, packet.data, offset, packet.length - offset)
-                            if (written <= 0) throw IllegalStateException("TUN write returned $written")
-                            offset += written
+                        val written = Os.write(pfd.fileDescriptor, packet.data, 0, packet.length)
+                        if (written != packet.length) {
+                            throw IllegalStateException("TUN packet write was partial: $written/${packet.length}")
                         }
                     }
                 } catch (e: CancellationException) {
