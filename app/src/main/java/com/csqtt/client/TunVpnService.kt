@@ -425,7 +425,7 @@ class TunVpnService : VpnService() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Unable to create RoVS UDP bridge: ${e.message}", e)
-            recoverAfterFdFailure(pfd)
+            serviceScope.launch { recoverAfterFdFailure(pfd) }
             return
         }
         rovsUdpSocket = socket
@@ -463,6 +463,8 @@ class TunVpnService : VpnService() {
                     if (!stopRequested && !serviceDestroyed) Log.w(TAG, "RoVS UDP -> TUN stopped: ${e.message}")
                 }
             }
+            tx.invokeOnCompletion { socket.close() }
+            rx.invokeOnCompletion { socket.close() }
             try {
                 tx.join()
                 rx.join()
