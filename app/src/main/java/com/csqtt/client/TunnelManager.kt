@@ -681,6 +681,7 @@ object TunnelManager {
                 putExtra("force_rebuild", forceRebuild)
                 putExtra("reason", reason)
                 putExtra("mtu", mtu)
+                putExtra("is_rovs", currentParams?.isRovs == true)
             }
             try {
                 startTunVpnService(ctx, vpnIntent)
@@ -1111,43 +1112,54 @@ object TunnelManager {
             hashList,
             params.allowHashRedistribution || jsHashMode,
         )
-        val cmd = mutableListOf(
-            binaryPath,
-            "-peer", params.peer,
-            "-n", totalWorkers.toString(),
-            "-listen", "${CsqttConstants.Network.LOCAL_LISTEN_HOST}:${params.port}",
-            "-tun-uds", "csqtt_tun_uds",
-        )
+        val cmd = if (params.isRovs) {
+            mutableListOf(
+                binaryPath,
+                "--peer", params.peer,
+                "-n", totalWorkers.toString(),
+                "--listen", "${CsqttConstants.Network.LOCAL_LISTEN_HOST}:${params.port}",
+            )
+        } else {
+            mutableListOf(
+                binaryPath,
+                "-peer", params.peer,
+                "-n", totalWorkers.toString(),
+                "-listen", "${CsqttConstants.Network.LOCAL_LISTEN_HOST}:${params.port}",
+                "-tun-uds", "csqtt_tun_uds",
+            )
+        }
         if (params.isRovs) {
-            cmd.add("-provider")
+            cmd.add("--provider")
             cmd.add(params.vkProvider)
         }
         if (hashList.isNotEmpty() && !rovsWorkspace) {
-            cmd.add("-vk")
+            cmd.add(if (params.isRovs) "--vk" else "-vk")
             cmd.add(hashList.joinToString(","))
         }
-        cmd.add("-vk-hash-mode")
+        cmd.add(if (params.isRovs) "--vk-hash-mode" else "-vk-hash-mode")
         cmd.add(params.vkHashMode)
         if (params.fingerprint.isNotEmpty()) {
-            cmd.add("-fingerprint")
+            cmd.add(if (params.isRovs) "--fingerprint" else "-fingerprint")
             cmd.add(params.fingerprint)
         }
         if (params.clientIds.isNotEmpty()) {
-            cmd.add("-client-ids")
+            cmd.add(if (params.isRovs) "--client-ids" else "-client-ids")
             cmd.add(params.clientIds)
         }
-        cmd.add("-obfs")
+        cmd.add(if (params.isRovs) "--obfs" else "-obfs")
         cmd.add(params.obfsMode)
-        cmd.add("-turn-transport")
+        cmd.add(if (params.isRovs) "--turn-transport" else "-turn-transport")
         cmd.add(params.turnTransport)
         if (!params.isRovs) cmd.addAll(GoobyPolicy.arguments(params.goobyEnabled, params.turnTransport, params.goobyStrategy))
-        cmd.add("-srtp-mode")
-        cmd.add(params.srtpMode)
-        if (params.customTurnIps.isNotBlank()) {
+        if (!params.isRovs) {
+            cmd.add("-srtp-mode")
+            cmd.add(params.srtpMode)
+        }
+        if (!params.isRovs && params.customTurnIps.isNotBlank()) {
             cmd.add("-custom-turn-ips")
             cmd.add(params.customTurnIps)
         }
-        cmd.add("-vk-auth-mode")
+        cmd.add(if (params.isRovs) "--vk-auth-mode" else "-vk-auth-mode")
         cmd.add(effectiveAuthMode)
         if (params.generationId > 0) {
             cmd.add("-gen")
@@ -1157,7 +1169,7 @@ object TunnelManager {
             cmd.add("-salt")
             cmd.add(params.sessionSalt)
         }
-        cmd.add("-captcha-mode")
+        cmd.add(if (params.isRovs) "--captcha-mode" else "-captcha-mode")
         cmd.add(params.captchaMode)
         val isDomainRoutingActive = params.domainRoutingEnabled || params.excludeRuZones || params.templateDomains || params.directDomains.isNotBlank()
         if (isDomainRoutingActive) {
