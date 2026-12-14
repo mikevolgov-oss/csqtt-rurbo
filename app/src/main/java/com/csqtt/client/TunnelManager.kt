@@ -1161,17 +1161,17 @@ object TunnelManager {
         }
         cmd.add(if (params.isRovs) "--vk-auth-mode" else "-vk-auth-mode")
         cmd.add(effectiveAuthMode)
-        if (params.generationId > 0) {
+        if (!params.isRovs && params.generationId > 0) {
             cmd.add("-gen")
             cmd.add(params.generationId.toString())
         }
-        if (params.sessionSalt.isNotEmpty()) {
+        if (!params.isRovs && params.sessionSalt.isNotEmpty()) {
             cmd.add("-salt")
             cmd.add(params.sessionSalt)
         }
         cmd.add(if (params.isRovs) "--captcha-mode" else "-captcha-mode")
         cmd.add(params.captchaMode)
-        val isDomainRoutingActive = params.domainRoutingEnabled || params.excludeRuZones || params.templateDomains || params.directDomains.isNotBlank()
+        val isDomainRoutingActive = !params.isRovs && (params.domainRoutingEnabled || params.excludeRuZones || params.templateDomains || params.directDomains.isNotBlank())
         if (isDomainRoutingActive) {
             cmd.add("--domain-routing")
             if (params.domainIsWhitelist) {
@@ -1207,7 +1207,7 @@ object TunnelManager {
                 }
             }
         }
-        if (params.ipRoutingEnabled || params.directIps.isNotBlank()) {
+        if (!params.isRovs && (params.ipRoutingEnabled || params.directIps.isNotBlank())) {
             cmd.add("--ip-routing")
             if (params.ipIsWhitelist) {
                 cmd.add("--ip-whitelist")
