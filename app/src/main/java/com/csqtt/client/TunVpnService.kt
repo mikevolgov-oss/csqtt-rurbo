@@ -7,6 +7,10 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
+import android.system.Os
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -27,10 +31,13 @@ class TunVpnService : VpnService() {
     private val interfaceLock = Any()
     private var vpnInterface: ParcelFileDescriptor? = null
     private var sendJob: Job? = null
+    @Volatile private var activeIsRovs: Boolean = false
+    @Volatile private var rovsUdpSocket: DatagramSocket? = null
     @Volatile
     private var activeClientIp: String? = null
     @Volatile
     private var activeDns: String? = null
+    @Volatile private var activeMtu: Int = CsqttConstants.Vpn.DEFAULT_MTU
     @Volatile
     private var recoveryAttempts = 0
     @Volatile
@@ -111,7 +118,7 @@ class TunVpnService : VpnService() {
                 val dns = activeDns
                 if (ip != null && dns != null) {
                     serviceScope.launch {
-                        startVpn(ip, dns, forceRebuild = false, reason = "android_restart")
+                        startVpn(ip, dns, forceRebuild = false, reason = "android_restart", mtu = activeMtu)
                     }
                 } else {
                     TunnelManager.reloadVpn()
@@ -131,6 +138,7 @@ class TunVpnService : VpnService() {
                 val isRoutingReload = intent.getBooleanExtra("is_routing_reload", false)
                 val reason = intent.getStringExtra("reason") ?: "start"
                 val mtu = intent.getIntExtra("mtu", CsqttConstants.Vpn.DEFAULT_MTU)
+                activeIsRovs = intent.getBooleanExtra("is_rovs", activeIsRovs)
                 if (!forceRebuild) recoveryAttempts = 0
                 serviceScope.launch {
                     startVpn(clientIp, dns, forceRebuild, isRoutingReload, reason, mtu)
@@ -140,7 +148,8 @@ class TunVpnService : VpnService() {
                 val clientIp = intent.getStringExtra("client_ip") ?: activeClientIp ?: return START_NOT_STICKY
                 val dns = intent.getStringExtra("dns") ?: activeDns ?: return START_NOT_STICKY
                 val reason = intent.getStringExtra("reason") ?: "routing_reload"
-                val mtu = intent.getIntExtra("mtu", CsqttConstants.Vpn.DEFAULT_MTU)
+                val mtu = intent.getIntExtra("mtu", activeMtu)
+                activeIsRovs = intent.getBooleanExtra("is_rovs", activeIsRovs)
                 serviceScope.launch {
                     startVpn(clientIp, dns, forceRebuild = true, isRoutingReload = true, reason = reason, mtu = mtu)
                 }
@@ -166,6 +175,7 @@ class TunVpnService : VpnService() {
         reason: String = "unknown",
         mtu: Int = CsqttConstants.Vpn.DEFAULT_MTU,
     ) {
+        activeMtu = mtu.coerceIn(576, 1500)
         vpnMutex.withLock {
         try {
             val serverRule = TunnelManager.activeServerRoutingRule.value
@@ -383,7 +393,8 @@ class TunVpnService : VpnService() {
             }
             Log.d(TAG, "VPN interface established: IP=$clientIp DNS=$dns fd=$tunFd (reason: $reason)")
 
-            sendTunFd(pfd, previousInterface, dns, isRoutingReload)
+            if (activeIsRovs) startRovsUdpBridge(pfd, previousInterface, dns, isRoutingReload)
+            else sendTunFd(pfd, previousInterface, dns, isRoutingReload)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -391,6 +402,87 @@ class TunVpnService : VpnService() {
             failVpn(e.message ?: e.javaClass.simpleName)
         }
         }
+    }
+
+
+    private fun startRovsUdpBridge(
+        pfd: ParcelFileDescriptor,
+        previousInterface: ParcelFileDescriptor? = null,
+        dns: String? = null,
+        isRoutingReload: Boolean = false,
+    ) {
+        // RoVS uses LaLune's packet-oriented UDP bridge, not the CSQTT UDS FD handoff.
+        if (rovsUdpSocket != null && sendJob?.isActive == true && previousInterface == null) {
+            if (isRoutingReload) TunnelManager.onRoutingUpdated() else TunnelManager.onVpnInterfaceReady(dns)
+            return
+        }
+        sendJob?.cancel()
+        rovsUdpSocket?.close()
+        val socket = try {
+            DatagramSocket().also { bridge ->
+                if (!protect(bridge)) throw IllegalStateException("VpnService.protect(UDP bridge) failed")
+                bridge.connect(InetAddress.getByName("127.0.0.1"), 52230)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Unable to create RoVS UDP bridge: ${e.message}", e)
+            serviceScope.launch { recoverAfterFdFailure(pfd) }
+            return
+        }
+        rovsUdpSocket = socket
+        sendJob = serviceScope.launch {
+            val tx = launch(Dispatchers.IO) {
+                val buffer = ByteArray(65535)
+                try {
+                    while (true) {
+                        val count = Os.read(pfd.fileDescriptor, buffer, 0, buffer.size)
+                        if (count > 0) socket.send(DatagramPacket(buffer, count))
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (!stopRequested && !serviceDestroyed) {
+                        Log.w(TAG, "RoVS TUN -> UDP stopped: ${e.message}")
+                        socket.close()
+                        serviceScope.launch { recoverAfterFdFailure(pfd) }
+                    }
+                }
+            }
+            val rx = launch(Dispatchers.IO) {
+                val buffer = ByteArray(65535)
+                val packet = DatagramPacket(buffer, buffer.size)
+                try {
+                    while (true) {
+                        packet.length = buffer.size
+                        socket.receive(packet)
+                        val written = Os.write(pfd.fileDescriptor, packet.data, 0, packet.length)
+                        if (written != packet.length) {
+                            throw IllegalStateException("TUN packet write was partial: $written/${packet.length}")
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (!stopRequested && !serviceDestroyed) {
+                        Log.w(TAG, "RoVS UDP -> TUN stopped: ${e.message}")
+                        socket.close()
+                        serviceScope.launch { recoverAfterFdFailure(pfd) }
+                    }
+                }
+            }
+            tx.invokeOnCompletion { socket.close() }
+            rx.invokeOnCompletion { socket.close() }
+            try {
+                tx.join()
+                rx.join()
+            } finally {
+                socket.close()
+                if (rovsUdpSocket === socket) rovsUdpSocket = null
+            }
+        }
+        if (previousInterface !== pfd) runCatching { previousInterface?.close() }
+        recoveryAttempts = 0
+        Log.i(TAG, "RoVS TUN connected through protected UDP bridge 127.0.0.1:52230 MTU=$activeMtu")
+        if (isRoutingReload) TunnelManager.onRoutingUpdated() else TunnelManager.onVpnInterfaceReady(dns)
     }
 
     private fun sendTunFd(
@@ -490,6 +582,8 @@ class TunVpnService : VpnService() {
     private fun stopVpn() {
         sendJob?.cancel()
         sendJob = null
+        rovsUdpSocket?.close()
+        rovsUdpSocket = null
         synchronized(interfaceLock) {
             try {
                 vpnInterface?.close()

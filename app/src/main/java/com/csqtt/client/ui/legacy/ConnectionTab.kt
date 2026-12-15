@@ -63,7 +63,7 @@ import com.csqtt.client.resolveConnectionSource
 import com.csqtt.client.showRaisedToast
 import com.csqtt.client.ui.legacy.components.CsqttScreen
 import com.csqtt.client.ui.legacy.design.CsqttShapes
-import com.csqtt.client.ui.legacy.utils.parseCsqttLink
+import com.csqtt.client.ui.legacy.utils.parseRovsLink
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -109,7 +109,7 @@ internal fun ConnectionTab(
 
     var pendingStartAfterVpnPermission by remember { mutableStateOf(false) }
 
-    val parsedLink = remember(csqttLink) { parseCsqttLink(csqttLink) }
+    val parsedLink = remember(csqttLink) { parseRovsLink(csqttLink)?.connection }
     val linkHashesRemoved by settingsStore.linkHashesRemoved.collectAsStateWithLifecycle(initialValue = emptySet())
     // the owner's hashes still in use: the ones the participant took out do not count
     val linkHashes = parsedLink?.hashes.orEmpty().filterNot { it in linkHashesRemoved }

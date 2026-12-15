@@ -44,6 +44,7 @@ import com.csqtt.client.ui.legacy.dialogs.ImportExportDialog
 import com.csqtt.client.ui.legacy.dialogs.QrScannerDialog
 import com.csqtt.client.ui.legacy.dialogs.SupportDeveloperDialog
 import com.csqtt.client.ui.legacy.dialogs.TurnSubnetsDialog
+import com.csqtt.client.ui.legacy.utils.parseRovsLink
 
 private enum class UsageRole { Owner, Participant }
 
@@ -198,7 +199,7 @@ fun FloatingToolbar(
         QrScannerDialog(
             onDismissRequest = { showQrScanner = false },
             onQrCodeScanned = { rawLink ->
-                val parsed = com.csqtt.client.ui.legacy.utils.parseCsqttLink(rawLink)
+                val parsed = parseRovsLink(rawLink)
                 if (parsed != null) {
                     showQrScanner = false
                     scope.launch {
@@ -206,7 +207,7 @@ fun FloatingToolbar(
                     }
                     Toast.makeText(context, "Ссылка подключена из QR-кода ✓ Режим участника включён", Toast.LENGTH_LONG).show()
                 } else {
-                    Toast.makeText(context, "QR-код не содержит ссылку CSQTT", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "QR-код не содержит ссылку RoVS", Toast.LENGTH_SHORT).show()
                 }
             }
         )

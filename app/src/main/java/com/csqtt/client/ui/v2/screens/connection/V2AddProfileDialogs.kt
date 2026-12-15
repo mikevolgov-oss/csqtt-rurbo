@@ -71,6 +71,7 @@ import com.csqtt.client.normalizeSubscriptionUrl
 import com.csqtt.client.showRaisedToast
 import com.csqtt.client.ui.legacy.utils.CsqttLink
 import com.csqtt.client.ui.legacy.utils.parseCsqttLink
+import com.csqtt.client.ui.legacy.utils.parseRovsLink
 import com.csqtt.client.ui.v2.components.V2DialogContainer
 import com.csqtt.client.ui.v2.components.V2PillButton
 import com.csqtt.client.ui.v2.components.V2PillStyle
@@ -94,7 +95,7 @@ internal fun CsqttLink.endpoint(): ProfileEndpoint =
     ProfileEndpoint(normalizeEndpointHost(host), port)
 
 internal fun ProfileConnectionSnapshot.endpoint(): ProfileEndpoint? {
-    parseCsqttLink(csqttLink)?.let { return it.endpoint() }
+    (parseRovsLink(csqttLink)?.connection ?: parseCsqttLink(csqttLink))?.let { return it.endpoint() }
     val rawPeer = peer.trim()
     if (rawPeer.isEmpty()) return null
     val hostPort = Regex("^(.*):(\\d{1,5})$").matchEntire(rawPeer)
@@ -118,7 +119,7 @@ internal suspend fun SettingsStore.knownProfileEndpoints(): Map<ProfileEndpoint,
 internal const val IMPORT_NO_PASSWORD = "В ссылке нет пароля туннеля — профиль не добавлен"
 
 /**
- * Parses any csqtt:// link (plain or encrypted) into separate peer/port, password,
+ * Parses a RoVS link into separate peer/port, password,
  * VK credentials and worker limit before saving it as a regular owner profile.
  */
 internal suspend fun SettingsStore.saveImportedLink(
@@ -126,7 +127,7 @@ internal suspend fun SettingsStore.saveImportedLink(
     rawLink: String,
     customName: String? = null,
 ): Boolean {
-    val parsed = parseCsqttLink(rawLink) ?: return false
+    val parsed = parseRovsLink(rawLink)?.connection ?: return false
     return saveImportedConnection(
         profile = profile,
         imported = ImportedConnectionSettings(
@@ -138,7 +139,7 @@ internal suspend fun SettingsStore.saveImportedLink(
             power = parsed.power,
             name = customName?.trim()?.ifBlank { null } ?: parsed.host,
         ),
-        participantLink = rawLink.takeIf { parsed.hashes.isNotEmpty() },
+        participantLink = rawLink,
     )
 }
 
@@ -229,7 +230,7 @@ fun V2AddProfileMenu(
                     V2AddProfileMenuItem(
                         icon = Icons.Filled.ContentPaste,
                         title = "Из буфера",
-                        subtitle = "Импорт ссылки csqtt://",
+                        subtitle = "Импорт ссылки rovs://",
                         onClick = onFromClipboard,
                     )
                     V2AddProfileMenuItem(

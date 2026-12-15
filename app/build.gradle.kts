@@ -139,6 +139,7 @@ android {
             (supportedAbis - selectedAbis.toSet()).forEach { excludes += "**/$it/**" }
             useLegacyPackaging = true
             keepDebugSymbols += "**/libclient.so"
+            keepDebugSymbols += "**/librovs.so"
             keepDebugSymbols += "**/libandroidx.graphics.path.so"
             keepDebugSymbols += "**/libdatastore_shared_counter.so"
         }

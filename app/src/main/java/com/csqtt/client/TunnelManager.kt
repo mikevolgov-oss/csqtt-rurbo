@@ -413,7 +413,7 @@ object TunnelManager {
                     if (!vpnReady.value && currentConfig != null && currentConfig.startsWith("TUNCONF:") &&
                         SystemClock.elapsedRealtime() - lastVpnStartAttemptMs >= VPN_START_RETRY_MS
                     ) {
-                        ensureVpnStarted(currentConfig, identity, reason = "stats_no_vpn")
+                        activeScope.launch { ensureVpnStarted(currentConfig, identity, reason = "stats_no_vpn") }
                     }
                 }
                 val totalMB = (event.bytesUp + event.bytesDown) / (1024.0 * 1024.0)
@@ -516,12 +516,14 @@ object TunnelManager {
                         LogLevel.OK,
                     )
                     config.value?.let { conf ->
-                        ensureVpnStarted(
-                            conf,
-                            identity,
-                            forceRebuild = escalate,
-                            reason = if (escalate) "tun_lost_rebuild" else "tun_lost_reuse",
-                        )
+                        activeScope.launch {
+                            ensureVpnStarted(
+                                conf,
+                                identity,
+                                forceRebuild = escalate,
+                                reason = if (escalate) "tun_lost_rebuild" else "tun_lost_reuse",
+                            )
+                        }
                     }
                 }
             }
@@ -615,7 +617,7 @@ object TunnelManager {
         callRecoveryPending.set(false)
     }
 
-    private fun ensureVpnStarted(
+    private suspend fun ensureVpnStarted(
         configStr: String,
         identity: ProcessIdentity,
         forceRebuild: Boolean = false,
@@ -624,7 +626,7 @@ object TunnelManager {
         ensureVpnStartedMeasured(configStr, identity, forceRebuild, reason)
     }
 
-    private fun ensureVpnStartedMeasured(
+    private suspend fun ensureVpnStartedMeasured(
         configStr: String,
         identity: ProcessIdentity,
         forceRebuild: Boolean,
@@ -660,13 +662,26 @@ object TunnelManager {
 
         activeContext()?.let { ctx ->
             lastVpnStartAttemptMs = SystemClock.elapsedRealtime()
+            val profileStore = SettingsStore(ctx)
+            val activeProfile = profileStore.activeProfile.first()
+            val profileName = profileStore.profileNames.first()[activeProfile].orEmpty()
+            val mtu = if (currentParams?.isRovs == true) TunMtuPolicy.ROVS_MTU else TunMtuPolicy.resolve(profileName)
+            updateProcessLog(
+                identity,
+                "vpn_mtu",
+                "[TUN] Профиль «$profileName» · MTU $mtu" + if (mtu == TunMtuPolicy.ROVS_MTU) " (RoVS)" else "",
+                15,
+                false,
+                LogLevel.NET,
+            )
             val vpnIntent = Intent(ctx, TunVpnService::class.java).apply {
                 action = "START"
                 putExtra("client_ip", clientIp)
                 putExtra("dns", dns)
                 putExtra("force_rebuild", forceRebuild)
                 putExtra("reason", reason)
-                putExtra("mtu", CsqttConstants.Vpn.DEFAULT_MTU)
+                putExtra("mtu", mtu)
+                putExtra("is_rovs", currentParams?.isRovs == true)
             }
             try {
                 startTunVpnService(ctx, vpnIntent)
@@ -1066,14 +1081,17 @@ object TunnelManager {
             .filter { it.isNotEmpty() }
             .take(CsqttConstants.Tunnel.MAX_VK_HASHES)
 
+        val rovsWorkspace = params.isRovs && params.vkProvider == "vk_workspace"
         val jsHashMode = params.vkHashMode == CsqttConstants.VkAutoHash.MODE_AUTO_JS
         val jsAuthMode = params.vkAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS
-        val effectiveAuthMode = if (jsAuthMode && !jsHashMode) {
+        val effectiveAuthMode = if (rovsWorkspace) {
+            CsqttConstants.VkAuth.MODE_CALLS
+        } else if (jsAuthMode && !jsHashMode) {
             CsqttConstants.VkAuth.MODE_CALLS
         } else {
             params.vkAuthMode
         }
-        if (hashList.isEmpty() && !jsHashMode) {
+        if (hashList.isEmpty() && !jsHashMode && !rovsWorkspace) {
             failStartLocked("hash_error", "Ошибка: Хеш не указан")
             return
         }
@@ -1082,62 +1100,78 @@ object TunnelManager {
             return
         }
 
-        val binaryPath = context.applicationInfo.nativeLibraryDir + "/${CsqttConstants.Tunnel.BINARY_NAME}"
+        val binaryName = if (params.isRovs) "librovs.so" else CsqttConstants.Tunnel.BINARY_NAME
+        val binaryPath = context.applicationInfo.nativeLibraryDir + "/$binaryName"
         if (!File(binaryPath).exists()) {
             failStartLocked("binary_error", "Ошибка: Бинарный файл не найден")
             return
         }
 
-        val totalWorkers = WorkerCountPolicy.normalizeForHashValues(
+        val totalWorkers = if (rovsWorkspace) params.workersPerHash.coerceIn(5, 100) else WorkerCountPolicy.normalizeForHashValues(
             params.workersPerHash,
             hashList,
             params.allowHashRedistribution || jsHashMode,
         )
-        val cmd = mutableListOf(
-            binaryPath,
-            "-peer", params.peer,
-            "-n", totalWorkers.toString(),
-            "-listen", "${CsqttConstants.Network.LOCAL_LISTEN_HOST}:${params.port}",
-            "-tun-uds", "csqtt_tun_uds",
-        )
-        if (hashList.isNotEmpty()) {
-            cmd.add("-vk")
+        val cmd = if (params.isRovs) {
+            mutableListOf(
+                binaryPath,
+                "--peer", params.peer,
+                "-n", totalWorkers.toString(),
+                "--listen", "${CsqttConstants.Network.LOCAL_LISTEN_HOST}:${params.port}",
+            )
+        } else {
+            mutableListOf(
+                binaryPath,
+                "-peer", params.peer,
+                "-n", totalWorkers.toString(),
+                "-listen", "${CsqttConstants.Network.LOCAL_LISTEN_HOST}:${params.port}",
+                "-tun-uds", "csqtt_tun_uds",
+            )
+        }
+        if (params.isRovs) {
+            cmd.add("--provider")
+            cmd.add(params.vkProvider)
+        }
+        if (hashList.isNotEmpty() && !rovsWorkspace) {
+            cmd.add(if (params.isRovs) "--vk" else "-vk")
             cmd.add(hashList.joinToString(","))
         }
-        cmd.add("-vk-hash-mode")
+        cmd.add(if (params.isRovs) "--vk-hash-mode" else "-vk-hash-mode")
         cmd.add(params.vkHashMode)
         if (params.fingerprint.isNotEmpty()) {
-            cmd.add("-fingerprint")
+            cmd.add(if (params.isRovs) "--fingerprint" else "-fingerprint")
             cmd.add(params.fingerprint)
         }
         if (params.clientIds.isNotEmpty()) {
-            cmd.add("-client-ids")
+            cmd.add(if (params.isRovs) "--client-ids" else "-client-ids")
             cmd.add(params.clientIds)
         }
-        cmd.add("-obfs")
+        cmd.add(if (params.isRovs) "--obfs" else "-obfs")
         cmd.add(params.obfsMode)
-        cmd.add("-turn-transport")
+        cmd.add(if (params.isRovs) "--turn-transport" else "-turn-transport")
         cmd.add(params.turnTransport)
-        cmd.addAll(GoobyPolicy.arguments(params.goobyEnabled, params.turnTransport, params.goobyStrategy))
-        cmd.add("-srtp-mode")
-        cmd.add(params.srtpMode)
-        if (params.customTurnIps.isNotBlank()) {
+        if (!params.isRovs) cmd.addAll(GoobyPolicy.arguments(params.goobyEnabled, params.turnTransport, params.goobyStrategy))
+        if (!params.isRovs) {
+            cmd.add("-srtp-mode")
+            cmd.add(params.srtpMode)
+        }
+        if (!params.isRovs && params.customTurnIps.isNotBlank()) {
             cmd.add("-custom-turn-ips")
             cmd.add(params.customTurnIps)
         }
-        cmd.add("-vk-auth-mode")
+        cmd.add(if (params.isRovs) "--vk-auth-mode" else "-vk-auth-mode")
         cmd.add(effectiveAuthMode)
-        if (params.generationId > 0) {
+        if (!params.isRovs && params.generationId > 0) {
             cmd.add("-gen")
             cmd.add(params.generationId.toString())
         }
-        if (params.sessionSalt.isNotEmpty()) {
+        if (!params.isRovs && params.sessionSalt.isNotEmpty()) {
             cmd.add("-salt")
             cmd.add(params.sessionSalt)
         }
-        cmd.add("-captcha-mode")
+        cmd.add(if (params.isRovs) "--captcha-mode" else "-captcha-mode")
         cmd.add(params.captchaMode)
-        val isDomainRoutingActive = params.domainRoutingEnabled || params.excludeRuZones || params.templateDomains || params.directDomains.isNotBlank()
+        val isDomainRoutingActive = !params.isRovs && (params.domainRoutingEnabled || params.excludeRuZones || params.templateDomains || params.directDomains.isNotBlank())
         if (isDomainRoutingActive) {
             cmd.add("--domain-routing")
             if (params.domainIsWhitelist) {
@@ -1173,7 +1207,7 @@ object TunnelManager {
                 }
             }
         }
-        if (params.ipRoutingEnabled || params.directIps.isNotBlank()) {
+        if (!params.isRovs && (params.ipRoutingEnabled || params.directIps.isNotBlank())) {
             cmd.add("--ip-routing")
             if (params.ipIsWhitelist) {
                 cmd.add("--ip-whitelist")
@@ -1189,11 +1223,11 @@ object TunnelManager {
         pb.redirectErrorStream(true)
         pb.environment()["LD_LIBRARY_PATH"] = context.applicationInfo.nativeLibraryDir
         pb.environment()["TMPDIR"] = context.cacheDir.absolutePath
-        pb.environment()[CsqttConstants.Tunnel.PROCESS_ENV_EVENTS] = "1"
+        pb.environment()[if (params.isRovs) "ROVS_EVENTS" else CsqttConstants.Tunnel.PROCESS_ENV_EVENTS] = "1"
         pb.environment()["RAYON_NUM_THREADS"] = "2"
         pb.environment()["CSQTT_TRAFFIC_DIAGNOSTICS"] = if (isLoggingEnabled) "1" else "0"
         if (params.connectionPassword.isNotEmpty()) {
-            pb.environment()["CSQTT_PASSWORD"] = params.connectionPassword
+            pb.environment()[if (params.isRovs) "ROVS_PASSWORD" else "CSQTT_PASSWORD"] = params.connectionPassword
         }
 
         val ticket = lifecycleState.reserveProcess(epoch, process == null)
@@ -2159,6 +2193,8 @@ data class TunnelParams(
     val port: Int,
     val sni: String = "",
     val connectionPassword: String = "",
+    val isRovs: Boolean = false,
+    val vkProvider: String = "vk_calls",
     val protocol: String = "udp",
     val vkAuthMode: String = "vkcalls",
     val captchaMode: String = "auto",

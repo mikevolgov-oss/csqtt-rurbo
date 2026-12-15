@@ -67,3 +67,21 @@ internal fun shouldConfirmAutoJsMode(
     !warningAcknowledged &&
         currentMode != CsqttConstants.VkAuth.MODE_AUTO_JS &&
         requestedMode == CsqttConstants.VkAuth.MODE_AUTO_JS
+
+
+/**
+ * A user-selected authenticated VK mode takes precedence over hashes imported
+ * from a share link. Imported hashes are only the fallback when Auto VK is not
+ * selected; an available linked token may still be used by the Auto VK flow.
+ */
+internal fun resolveVkAuthMode(
+    requestedAuthMode: String,
+    configuredHashMode: String,
+    hasLinkAccessToken: Boolean,
+): String = when {
+    requestedAuthMode == CsqttConstants.VkAuth.MODE_AUTO_JS ->
+        CsqttConstants.VkAuth.MODE_AUTO_JS
+    hasLinkAccessToken && configuredHashMode == CsqttConstants.VkAutoHash.MODE_AUTO_JS ->
+        CsqttConstants.VkAuth.MODE_AUTO_JS
+    else -> requestedAuthMode
+}

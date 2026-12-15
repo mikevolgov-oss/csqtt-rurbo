@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.csqtt.client.SettingsStore
 import com.csqtt.client.showRaisedToast
-import com.csqtt.client.ui.legacy.utils.parseCsqttLink
+import com.csqtt.client.ui.legacy.utils.parseRovsLink
 import com.csqtt.client.ui.v2.components.V2Card
 import com.csqtt.client.ui.v2.components.V2DialogContainer
 import com.csqtt.client.ui.v2.components.V2PillButton
@@ -54,7 +54,7 @@ fun V2BrowserImportDialog(
     val colors = V2Theme.colors
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val link = remember(rawLink) { parseCsqttLink(rawLink) }
+    val link = remember(rawLink) { parseRovsLink(rawLink)?.connection }
 
     var profileName by rememberSaveable(rawLink) {
         mutableStateOf(link?.host.orEmpty())
@@ -98,7 +98,7 @@ fun V2BrowserImportDialog(
 
     V2DialogContainer(
         title = "Импорт конфигурации",
-        subtitle = "Получена внешняя ссылка CSQTT",
+        subtitle = "Получена ссылка RoVS",
         onDismiss = onDismiss,
         modifier = modifier,
         actions = {

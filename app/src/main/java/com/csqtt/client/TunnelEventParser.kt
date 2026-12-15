@@ -3,7 +3,8 @@ package com.csqtt.client
 import org.json.JSONObject
 
 object TunnelEventParser {
-    private const val PREFIX = CsqttConstants.General.CSQTT_EVENT_PREFIX
+    private const val CSQTT_PREFIX = CsqttConstants.General.CSQTT_EVENT_PREFIX
+    private const val ROVS_PREFIX = "__ROVS_EVENT__|"
     const val CALL_NOT_FOUND_CODE = 951
     const val MIN_SERVER_WORKERS = 3
 
@@ -48,8 +49,12 @@ object TunnelEventParser {
     }
 
     fun parse(line: String): Event? {
-        if (!line.startsWith(PREFIX)) return null
-        val withoutPrefix = line.substring(PREFIX.length)
+        val prefix = when {
+            line.startsWith(CSQTT_PREFIX) -> CSQTT_PREFIX
+            line.startsWith(ROVS_PREFIX) -> ROVS_PREFIX
+            else -> return null
+        }
+        val withoutPrefix = line.substring(prefix.length)
         val typeEnd = withoutPrefix.indexOf('|')
         if (typeEnd == -1) return null
 

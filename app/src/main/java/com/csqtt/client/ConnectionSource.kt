@@ -1,6 +1,6 @@
 package com.csqtt.client
 
-import com.csqtt.client.ui.legacy.utils.parseCsqttLink
+import com.csqtt.client.ui.legacy.utils.parseRovsLink
 import com.csqtt.client.ui.legacy.utils.peerAddress
 import kotlinx.coroutines.flow.first
 
@@ -11,6 +11,8 @@ data class ConnectionSource(
     val hashesFromLink: Boolean,
     val vkAccessToken: String,
     val tokenFromLink: Boolean,
+    val isRovs: Boolean = false,
+    val provider: String = "vk_calls",
 )
 
 /** A participant's hashes: the owner's from the link minus the ones taken out, then the participant's own. */
@@ -27,7 +29,11 @@ suspend fun resolveConnectionSource(store: SettingsStore, updateLogMask: Boolean
     }
 
     if (store.csqttLinkMode.first()) {
-        val link = parseCsqttLink(store.csqttLink.first()) ?: return null
+        val rawLink = store.csqttLink.first().trim()
+        val parsedRovs = parseRovsLink(rawLink) ?: return null
+        val isRovs = true
+        val provider = parsedRovs.provider
+        val link = parsedRovs.connection
         if (updateLogMask) TunnelManager.ownerHashes = link.hashes
         val removed = store.linkHashesRemoved.first()
         val tokenFromLink = link.vkAccessToken.isNotEmpty()
@@ -40,6 +46,8 @@ suspend fun resolveConnectionSource(store: SettingsStore, updateLogMask: Boolean
             hashesFromLink = link.hashes.isNotEmpty(),
             vkAccessToken = link.vkAccessToken,
             tokenFromLink = tokenFromLink,
+            isRovs = isRovs,
+            provider = provider,
         )
     }
 
@@ -60,3 +68,4 @@ suspend fun resolveConnectionSource(store: SettingsStore, updateLogMask: Boolean
         tokenFromLink = false,
     )
 }
+
