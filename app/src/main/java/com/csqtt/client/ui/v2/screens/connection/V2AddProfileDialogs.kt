@@ -230,7 +230,7 @@ fun V2AddProfileMenu(
                     V2AddProfileMenuItem(
                         icon = Icons.Filled.ContentPaste,
                         title = "Из буфера",
-                        subtitle = "Импорт ссылки csqtt://",
+                        subtitle = "Импорт ссылки rovs://",
                         onClick = onFromClipboard,
                     )
                     V2AddProfileMenuItem(
