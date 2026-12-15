@@ -217,7 +217,8 @@ fun V2ConnectionScreen(
     val csqttLinkMode = tunnelAuthSettings.csqttLinkMode
     val connectionPassword = tunnelAuthSettings.connectionPassword
     val parsedLink = remember(tunnelAuthSettings.csqttLink) {
-        parseCsqttLink(tunnelAuthSettings.csqttLink)
+        parseRovsLink(tunnelAuthSettings.csqttLink)?.connection
+            ?: parseCsqttLink(tunnelAuthSettings.csqttLink)
     }
     val linkHashesRemoved by settingsStore.linkHashesRemoved.collectAsStateWithLifecycle(initialValue = emptySet())
     // the owner's hashes still in use: the ones the participant took out do not count
